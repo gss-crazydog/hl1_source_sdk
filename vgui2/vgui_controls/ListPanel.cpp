@@ -252,6 +252,7 @@ static SortFunc *s_pSortFunc = NULL;
 static bool s_bSortAscending = true;
 static SortFunc *s_pSortFuncSecondary = NULL;
 static bool s_bSortAscendingSecondary = true;
+static SortFunc *s_pSortGroupFunc = NULL;
 
 
 //-----------------------------------------------------------------------------
@@ -266,7 +267,17 @@ static int __cdecl AscendingSortFunc(const void *elem1, const void *elem2)
 	vgui2::ListPanelItem *p1, *p2;
 	p1 = s_pCurrentSortingListPanel->GetItemData(itemID1);
 	p2 = s_pCurrentSortingListPanel->GetItemData(itemID2);
-	
+
+	// not flipped by the sort direction
+	if (s_pSortGroupFunc)
+	{
+		const int group = s_pSortGroupFunc( s_pCurrentSortingListPanel, *p1, *p2 );
+		if (group != 0)
+		{
+			return group;
+		}
+	}
+
 	int result = s_pSortFunc( s_pCurrentSortingListPanel, *p1, *p2 );
 	if (result == 0)
 	{
@@ -2769,6 +2780,7 @@ void ListPanel::SortList( void )
 	s_bSortAscending = m_bSortAscending;
 	s_pSortFuncSecondary = FastSortFunc;
 	s_bSortAscendingSecondary = m_bSortAscendingSecondary;
+	s_pSortGroupFunc = m_pSortGroupFunc;
 
 	// walk the tree and set up the current indices
 	if (m_CurrentColumns.IsValidIndex(m_iSortColumn))

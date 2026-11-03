@@ -105,6 +105,8 @@ public:
 	virtual bool GetColumnHeaderText( int index, char *pOut, int maxLen );
 
 	virtual void SetSortFunc(int column, SortFunc *func);
+	// Items this tells apart stay in its order, whatever the sort column and direction. Null for none.
+	void SetSortGroupFunc(SortFunc *func) { m_pSortGroupFunc = func; }
 	virtual void SetSortColumn(int column);
 	virtual void SortList( void );
 	virtual void SetColumnSortable(int column, bool sortable);
@@ -321,6 +323,7 @@ private:
 	// set to true if the table needs to be sorted before it's drawn next
 	int 				m_iSortColumn;
 	int 				m_iSortColumnSecondary;
+	SortFunc			*m_pSortGroupFunc = nullptr;
 
 	void 				ResortColumnRBTree(int col);
 	static bool 		RBTreeLessFunc(vgui2::ListPanel::IndexItem_t &item1, vgui2::ListPanel::IndexItem_t &item2);
