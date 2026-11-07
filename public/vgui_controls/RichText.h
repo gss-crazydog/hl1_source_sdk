@@ -69,6 +69,14 @@ public:
 	// only works with if rich-edit is NOT enabled
 	void SetMaximumCharCount(int maxChars);
 
+	// With wrapping off a line only ends at a newline, and a horizontal scrollbar shows when the longest line is wider than the panel.
+	// On by default.
+	void SetWordWrap(bool state);
+	bool IsWordWrap() const { return m_bWordWrap; }
+	// How far the text is scrolled left, in pixels. Only without wrapping.
+	int GetHorizontalScroll() const { return _hScrollOffset; }
+	void SetHorizontalScroll(int pixels);
+
 	// rich edit commands
 	void InsertColorChange(Color col);
 	// IndentChange doesn't take effect until the next newline character
@@ -260,6 +268,14 @@ private:
 	Color				_defaultTextColor;
 	int					_drawOffsetX;
 	int					_drawOffsetY;
+
+	// Where text starts on a line, which scrolling without wrapping moves left
+	int DrawOriginX() const { return _drawOffsetX - _hScrollOffset; }
+	bool IsHorzScrollbarVisible() const;
+	bool				m_bWordWrap;
+	ScrollBar			*_horzScrollBar;	// only made once wrapping is turned off
+	int					_hScrollOffset;
+	int					m_iContentWidth;	// width of the longest line, measured while the line breaks are made without wrapping
 
 	Panel				*m_pInterior;
 	PHandle				m_hPanelToHandleClickingURLs;

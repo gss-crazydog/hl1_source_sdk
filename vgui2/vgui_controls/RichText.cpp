@@ -164,6 +164,10 @@ RichText::RichText(Panel *parent, const char *panelName) : BaseClass(parent, pan
 	_mouseDragSelection = false;
 	_vertScrollBar = new ScrollBar(this, "ScrollBar", true);
 	_vertScrollBar->AddActionSignalTarget(this);
+	m_bWordWrap = true;
+	_hScrollOffset = 0;
+	m_iContentWidth = 0;
+	_horzScrollBar = NULL;
 	_recalcSavedRenderState = true;
 	_maxCharCount = (64 * 1024);
 	AddActionSignalTarget(this);
@@ -480,7 +484,7 @@ void RichText::SetText(const wchar_t *text)
 void RichText::CursorToPixelSpace(int cursorPos, int &cx, int &cy)
 {
 	int yStart = _drawOffsetY;
-	int x = _drawOffsetX, y = yStart;
+	int x = DrawOriginX(), y = yStart;
 	_pixelsIndent = 0;
 	int lineBreakIndexIndex = 0;
 	
@@ -526,7 +530,7 @@ int RichText::PixelToCursorSpace(int cx, int cy)
 	
 	// where to start reading
 	int yStart = _drawOffsetY;
-	int x = _drawOffsetX, y = yStart;
+	int x = DrawOriginX(), y = yStart;
 	_pixelsIndent = 0;
 	int lineBreakIndexIndex = 0;
 	
@@ -582,7 +586,7 @@ int RichText::PixelToCursorSpace(int cx, int cy)
 			if (cx > GetWide())	  // off right side of window
 			{
 			}
-			else if (cx < (_drawOffsetX + renderState.pixelsIndent) || cy < yStart)	 // off left side of window
+			else if (cx < (DrawOriginX() + renderState.pixelsIndent) || cy < yStart)	 // off left side of window
 			{
 				// Msg( "PixelToCursorSpace() off left size, returning %d '%c'\n", i, m_TextStream[i] );
 				return i; // move cursor one to left
@@ -861,7 +865,7 @@ void RichText::Paint()
 	}
 
 	// where to start drawing
-	renderState.x = _drawOffsetX + _pixelsIndent;
+	renderState.x = DrawOriginX() + _pixelsIndent;
 	renderState.y = _drawOffsetY;
 	
 	// draw the text
@@ -869,6 +873,10 @@ void RichText::Paint()
 	GetSelectedRange(selection0, selection1);
 
 	surface()->DrawSetTextFont( hFontCurrent );
+
+	// The horizontal scrollbar covers the bottom of the panel
+	if ( IsHorzScrollbarVisible() )
+		tall -= _horzScrollBar->GetTall();
 
 	for (int i = startIndex; i < m_TextStream.Count() && renderState.y < tall; )
 	{
@@ -1055,7 +1063,7 @@ bool RichText::UpdateRenderState(int textStreamPos, TRenderState &renderState)
 
 		if (indentChange)
 		{
-			renderState.x = renderState.pixelsIndent + _drawOffsetX;
+			renderState.x = renderState.pixelsIndent + DrawOriginX();
 		}
 
 		//!! for supporting old functionality, store off state in globals
@@ -1311,7 +1319,7 @@ void RichText::InsertClickableTextEnd()
 //-----------------------------------------------------------------------------
 void RichText::AddAnotherLine(int &cx, int &cy)
 {
-	cx = _drawOffsetX + _pixelsIndent;
+	cx = DrawOriginX() + _pixelsIndent;
 	cy += (GetLineHeight() + _drawOffsetY);
 }
 
@@ -1332,7 +1340,10 @@ void RichText::RecalculateLineBreaks()
 	m_bRecalcLineBreaks = false;
 	_recalcSavedRenderState = true;
 	if (!HasText())
+	{
+		m_iContentWidth = 0;
 		return;
+	}
 	
 	int selection0 = -1, selection1 = -1;
 
@@ -1355,6 +1366,7 @@ void RichText::RecalculateLineBreaks()
 	if (_recalculateBreaksIndex <= 0)
 	{
 		m_LineBreaks.RemoveAll();
+		m_iContentWidth = 0;
 	}
 	else
 	{
@@ -1462,9 +1474,16 @@ void RichText::RecalculateLineBreaks()
 #endif
 	
 		// See if we've exceeded the width we have available, with 
-		if ( floor(flLineWidthSoFar + 0.6) + x > wide )
+		if ( m_bWordWrap )
 		{
-			bForceBreak = true;
+			if ( floor(flLineWidthSoFar + 0.6) + x > wide )
+			{
+				bForceBreak = true;
+			}
+		}
+		else
+		{
+			m_iContentWidth = max( m_iContentWidth, static_cast<int>( ceil( flLineWidthSoFar ) ) );
 		}
 
 		if (!iswcntrl(ch))
@@ -1572,6 +1591,29 @@ void RichText::LayoutVerticalScrollBarSlider()
 	// work out position to put scrollbar, factoring in insets
 	int wide, tall;
 	GetSize( wide, tall );
+
+	const int viewWide = wide - ( _vertScrollBar->IsVisible() ? _vertScrollBar->GetWide() : 0 );
+	const int contentWide = m_iContentWidth + _drawOffsetX * 2;
+	if ( _horzScrollBar && !m_bWordWrap && contentWide > viewWide )
+	{
+		_horzScrollBar->MakeReadyForUse();
+		_horzScrollBar->SetVisible( true );
+		_horzScrollBar->SetPos( 0, tall - _horzScrollBar->GetTall() );
+		_horzScrollBar->SetSize( viewWide, _horzScrollBar->GetTall() );
+		_horzScrollBar->SetRange( 0, contentWide );
+		_horzScrollBar->SetRangeWindow( viewWide );
+		_horzScrollBar->SetEnabled( true );
+		_horzScrollBar->SetButtonPressedScrollValue( GetLineHeight() * 4 );
+		_horzScrollBar->SetValue( _hScrollOffset );
+		_hScrollOffset = _horzScrollBar->GetValue();
+		tall -= _horzScrollBar->GetTall();
+	}
+	else
+	{
+		if ( _horzScrollBar )
+			_horzScrollBar->SetVisible( false );
+		_hScrollOffset = 0;
+	}
 
 	_vertScrollBar->SetPos( wide - _vertScrollBar->GetWide(), 0 );
 	// scrollbar is inside the borders.
@@ -1832,6 +1874,14 @@ void RichText::OnKeyCodeTyped(KeyCode code)
 	{
 		switch(code)
 		{
+		case KEY_A:
+			{
+				// the end of the selection is set from the cursor below, so the cursor goes to the end
+				SelectAllText();
+				_cursorPos = m_TextStream.Count();
+				Repaint();
+				break;
+			}
 		case KEY_INSERT:
 		case KEY_C:
 		case KEY_X:
@@ -1943,6 +1993,12 @@ void RichText::OnKeyCodeTyped(KeyCode code)
 //-----------------------------------------------------------------------------
 void RichText::OnMouseWheeled(int delta)
 {
+	if ( IsHorzScrollbarVisible() && ( input()->IsKeyDown(KEY_LSHIFT) || input()->IsKeyDown(KEY_RSHIFT) ) )
+	{
+		SetHorizontalScroll( _hScrollOffset - delta * GetLineHeight() * 4 );
+		return;
+	}
+
 	MoveScrollBar(delta);
 }
 
@@ -2402,7 +2458,49 @@ void RichText::SetFont(HFont font)
 //-----------------------------------------------------------------------------
 void RichText::OnSliderMoved()
 {
+	if ( IsHorzScrollbarVisible() )
+		_hScrollOffset = _horzScrollBar->GetValue();
+
 	_recalcSavedRenderState = true;
+	Repaint();
+}
+
+bool RichText::IsHorzScrollbarVisible() const
+{
+	return _horzScrollBar && _horzScrollBar->IsVisible();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Turns wrapping long lines on or off
+//-----------------------------------------------------------------------------
+void RichText::SetWordWrap(bool state)
+{
+	if ( m_bWordWrap == state )
+		return;
+
+	m_bWordWrap = state;
+	_hScrollOffset = 0;
+	if ( !state && !_horzScrollBar )
+	{
+		_horzScrollBar = new ScrollBar(this, "HorizScrollBar", false);
+		_horzScrollBar->AddActionSignalTarget(this);
+		_horzScrollBar->SetVisible(false);
+	}
+	_invalidateVerticalScrollbarSlider = true;
+	InvalidateLineBreakStream();
+	InvalidateLayout();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Scrolls the text sideways, when it is not wrapped
+//-----------------------------------------------------------------------------
+void RichText::SetHorizontalScroll(int pixels)
+{
+	if ( !IsHorzScrollbarVisible() )
+		return;
+
+	_horzScrollBar->SetValue( pixels );
+	_hScrollOffset = _horzScrollBar->GetValue();
 	Repaint();
 }
 
@@ -2604,6 +2702,7 @@ void RichText::SelectAllText()
 	_cursorPos = 0;
 	_select[0] = 0;
 	_select[1] = m_TextStream.Count();
+	Repaint();
 }
 
 //-----------------------------------------------------------------------------
