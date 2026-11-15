@@ -1850,6 +1850,32 @@ void RichText::OnMouseDoublePressed(MouseCode code)
 	
 }
 
+void RichText::OnMouseTriplePressed(MouseCode code)
+{
+	if (!m_bInteractive || code != MOUSE_LEFT)
+		return;
+
+	int x, y;
+	input()->GetCursorPos(x, y);
+	ScreenToLocal(x, y);
+	int cursor = clamp(PixelToCursorSpace(x, y), 0, m_TextStream.Count());
+
+	int start = cursor;
+	while (start > 0 && m_TextStream[start - 1] != L'\n')
+		start--;
+	int end = cursor;
+	while (end < m_TextStream.Count() && m_TextStream[end] != L'\n')
+		end++;
+
+	// Not a drag: moving the mouse before the release must not change what the click picked
+	_mouseSelection = false;
+	_cursorPos = end;
+	_select[0] = start;
+	_select[1] = end;
+	RequestFocus();
+	Repaint();
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Turn off text selection code when mouse button is not down
 //-----------------------------------------------------------------------------

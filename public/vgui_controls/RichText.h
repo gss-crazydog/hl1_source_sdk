@@ -156,6 +156,9 @@ protected:
 	virtual void OnCursorMoved(int x, int y);  // respond to moving the cursor with mouse button down
 	virtual void OnMousePressed(MouseCode code); // respond to mouse down events
 	virtual void OnMouseDoublePressed(MouseCode code);
+	// Selects the line under the cursor, up to the line breaks in the text (not where it wraps). Only called once
+	// SetTriplePressAllowed(true) is set.
+	virtual void OnMouseTriplePressed(MouseCode code);
 	virtual void OnMouseReleased(MouseCode code);	// respond to mouse up events
 
 	virtual void OnMouseFocusTicked(); // do while window has mouse focus
