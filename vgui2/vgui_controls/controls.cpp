@@ -85,13 +85,23 @@ public:
 
 	virtual float GetProportionalScale()
 	{
+		// The screen size only changes with a restart and the base when the client sets its callback (which clears this).
+		// Asking the engine for the screen size on every call, dozens of times a frame, was noticeable HUD frame time.
+		if (m_flCachedScale > 0.0f)
+			return m_flCachedScale;
+
 		// Custom implementation to allow custom proportional base.
 		int wide, tall;
 		int propWide, propTall;
 		surface()->GetScreenSize(wide, tall);
 		VGui_GetProportionalBase(propWide, propTall);
-		return (float)tall / (double)propTall;
+		const float scale = (float)tall / (double)propTall;
+		if (tall > 0 && propTall > 0)
+			m_flCachedScale = scale;
+		return scale;
 	}
+
+	float m_flCachedScale = 0.0f;
 
 	virtual int GetHDProportionalScaledValue(int normalizedValue)
 	{
@@ -287,6 +297,7 @@ bool VGui_InitInterfacesList( const char *moduleName, CreateInterfaceFn *factory
 void VGui_SetProportionalBaseCallback(ProportionalBaseFn pCallback)
 {
 	s_ProportionalBaseCallback = pCallback;
+	s_SchemeManagerWrapper.m_flCachedScale = 0.0f; // Scaled against the new base from now on
 }
 
 void VGui_GetProportionalBase(int &wide, int &tall)
