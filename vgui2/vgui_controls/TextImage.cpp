@@ -866,6 +866,8 @@ void TextImage::RecalculateEllipsesPosition()
 				int remainingLength = len;
 				for (const wchar_t *rwsz = wsz + 1; *rwsz != 0; rwsz++)
 				{
+					// Measured as drawn, or all caps text gets ellipses when its lower case letters are wider
+					const wchar_t rch = m_bAllCaps ? towupper( *rwsz ) : *rwsz;
 #if USE_GETKERNEDCHARWIDTH
 					wchar_t chBefore = 0;
 					wchar_t chAfter = 0;
@@ -873,11 +875,11 @@ void TextImage::RecalculateEllipsesPosition()
 						chBefore = rwsz[-1];
 					chAfter = rwsz[1];
 					float flWide = 0.0f, flabcA = 0.0f;
-					surface()->GetKernedCharWidth( font, *rwsz, chBefore, chAfter, flWide, flabcA );
+					surface()->GetKernedCharWidth( font, rch, chBefore, chAfter, flWide, flabcA );
 					int len = floor( flWide + 0.6 );
 					remainingLength += floor( flWide + 0.6 );
 #else
-					remainingLength += surface()->GetCharacterWidth(font, *rwsz);
+					remainingLength += surface()->GetCharacterWidth(font, rch);
 #endif
 				}
 
