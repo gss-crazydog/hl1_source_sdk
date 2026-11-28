@@ -163,7 +163,12 @@ ScrollBar::ScrollBar(Panel *parent, const char *panelName, bool vertical) : Pane
 	else
 	{
 		SetSlider(new ScrollBarSlider(NULL, NULL, false));
+#ifdef _WIN32
 		SetButton(new ScrollBarButton(NULL, NULL, "w"), 0);
+#else
+		// The font that stands in for Marlett draws "w" as a cross
+		SetButton(new ScrollBarButton(NULL, NULL, "3"), 0);
+#endif
 		SetButton(new ScrollBarButton(NULL, NULL, "4"), 1);
 		_button[0]->SetTextInset(0, 0);
 		_button[1]->SetTextInset(0, 0);
